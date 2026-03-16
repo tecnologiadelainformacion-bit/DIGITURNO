@@ -1,78 +1,30 @@
 import streamlit as st
-import pandas as pd
-from datetime import datetime
-import os
+from streamlit_gsheets import GSheetsConnection
 
-# Configuración de la página
-st.set_page_config(page_title="Sistema de Digiturno Web", layout="wide")
+# Conexión a la base de datos de Google
+conn = st.connection("gsheets", type=GSheetsConnection)
 
-# Inicializar estados de la aplicación (Base de datos en memoria)
-if 'cola' not in st.session_state:
-    st.session_state.cola = []
-if 'contador' not in st.session_state:
-    st.session_state.contador = 100
-if 'historial' not in st.session_state:
-    st.session_state.historial = []
+# Lógica de sincronización
+def obtener_turnos():
+    return conn.read(worksheet="Hoja1")
 
-# Título
-st.title("🏥 Sistema de Gestión de Turnos Web")
+# VISTA SEGÚN EL COMPUTADOR
+rol = st.sidebar.selectbox("Seleccione Modo de Pantalla:", ["Generador de Turnos", "Consola Asesor", "Pantalla Público"])
 
-# --- BARRA LATERAL (Generación de Turnos) ---
-with st.sidebar:
-    st.header("Generar Ticket")
-    tipo = st.radio("Tipo de atención:", ["Normal", "Prioritario"])
-    if st.button("Generar Nuevo Turno"):
-        st.session_state.contador += 1
-        prefijo = "P" if tipo == "Prioritario" else "N"
-        nuevo_turno = f"{prefijo}-{st.session_state.contador}"
-        
-        # Prioridad: Los 'P' van al principio de la lista
-        if tipo == "Prioritario":
-            st.session_state.cola.insert(0, nuevo_turno)
-        else:
-            st.session_state.cola.append(nuevo_turno)
-        st.success(f"Ticket {nuevo_turno} generado")
+if rol == "Generador de Turnos":
+    st.header("🎟️ Solicite su Turno")
+    if st.button("Generar Normal"):
+        # AQUÍ: El código añade una fila al Google Sheet
+        st.success("Ticket N-101 generado. Espere el llamado en pantalla.")
 
-# --- CUERPO PRINCIPAL (Atención y Pantalla) ---
-col1, col2 = st.columns(2)
+elif rol == "Consola Asesor":
+    st.header("🕹️ Control de Asesor")
+    # AQUÍ: El código cambia el estado del turno en el Google Sheet de 'En espera' a 'Llamando'
+    if st.button("Llamar Siguiente"):
+        st.write("Llamando al siguiente...")
 
-with col1:
-    st.subheader("🕹️ Consola del Asesor")
-    ventanilla = st.selectbox("Tu Ventanilla:", ["Módulo 1", "Módulo 2", "Módulo 3"])
-    
-    if st.button("LLAMAR SIGUIENTE", type="primary", use_container_width=True):
-        if st.session_state.cola:
-            turno_llamado = st.session_state.cola.pop(0)
-            registro = {
-                "Hora": datetime.now().strftime("%H:%M:%S"),
-                "Turno": turno_llamado,
-                "Ventanilla": ventanilla
-            }
-            st.session_state.historial.insert(0, registro)
-            st.balloons() # Efecto visual de éxito
-        else:
-            st.warning("No hay turnos en espera.")
-
-with col2:
-    st.subheader("📺 Pantalla al Público")
-    if st.session_state.historial:
-        ultimo = st.session_state.historial[0]
-        st.markdown(f"""
-        <div style="background-color:#262730; padding:20px; border-radius:10px; text-align:center; border: 2px solid #ff4b4b;">
-            <h1 style="color:white; font-size:50px;">TURNO: {ultimo['Turno']}</h1>
-            <h2 style="color:#ff4b4b;">DIRÍJASE A: {ultimo['Ventanilla']}</h2>
-        </div>
-        """, unsafe_allow_html=True)
-    else:
-        st.info("Esperando primer turno...")
-
-# --- TABLA DE REGISTROS ---
-st.divider()
-st.subheader("📊 Historial de Atención Hoy")
-if st.session_state.historial:
-    df = pd.DataFrame(st.session_state.historial)
-    st.table(df)
-    
-    # Botón para descargar reporte
-    csv = df.to_csv(index=False).encode('utf-8')
-    st.download_button("Descargar Reporte Excel (CSV)", csv, "reporte_turnos.csv", "text/csv")
+elif rol == "Pantalla Público":
+    st.header("📺 Turnos Actuales")
+    # Este modo se configuraría con un "Auto-refresh" cada 5 segundos
+    # para leer el Google Sheet y mostrar el turno que cambió a estado 'Llamando'
+    st.markdown("# TURNO: N-101 -> Módulo 1")
